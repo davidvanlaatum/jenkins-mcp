@@ -98,6 +98,7 @@ type WatchConfig struct {
 }
 
 type ArtifactConfig struct {
+	MaxDownloadBytes  int64  `json:"maxDownloadBytes" jsonschema:"Maximum bytes streamed to disk per artifact download; defaults to 268435456 (256 MiB)"`
 	DownloadDir       string `json:"downloadDir" jsonschema:"Server-local directory where downloaded artifacts are written"`
 	ClientDownloadDir string `json:"clientDownloadDir,omitempty" jsonschema:"Optional corresponding directory as seen by the MCP client host"`
 }
@@ -336,7 +337,7 @@ func Defaults() Config {
 		Limits:            LimitsConfig{MaxResponseBytes: 64 * 1024, LogChunkBytes: 64 * 1024, InlineBytes: 32 * 1024},
 		LogCache:          LogCacheConfig{Enabled: true, MaxBytes: 1024 * 1024 * 1024},
 		Watch:             WatchConfig{PollIntervalMs: 3000, DefaultWaitTimeoutMs: 120000, MaxWaitTimeoutMs: 900000, MaxConsecutiveFailures: 3},
-		Artifacts:         ArtifactConfig{DownloadDir: filepath.Join(os.TempDir(), "jenkins-mcp-artifacts")},
+		Artifacts:         ArtifactConfig{MaxDownloadBytes: 256 * 1024 * 1024, DownloadDir: filepath.Join(os.TempDir(), "jenkins-mcp-artifacts")},
 		Updates:           UpdateCheckConfig{Enabled: true, Repository: "davidvanlaatum/jenkins-mcp", CheckIntervalHours: 24, MaxDownloadBytes: defaultUpdateMaxDownloadBytes},
 		Capabilities:      CapabilityConfig{PluginDiscoveryEnabled: true},
 	}
@@ -381,6 +382,9 @@ func (c Config) Validate() error {
 	}
 	if c.Watch.DefaultWaitTimeoutMs > c.Watch.MaxWaitTimeoutMs {
 		return errors.New("watch.defaultWaitTimeoutMs must not exceed watch.maxWaitTimeoutMs")
+	}
+	if c.Artifacts.MaxDownloadBytes <= 0 {
+		return errors.New("artifacts.maxDownloadBytes must be positive")
 	}
 	if c.Artifacts.DownloadDir == "" {
 		return errors.New("artifact downloadDir is required")
@@ -490,6 +494,9 @@ func merge(base, override Config) Config {
 	if override.Watch.MaxConsecutiveFailures != 0 {
 		base.Watch.MaxConsecutiveFailures = override.Watch.MaxConsecutiveFailures
 	}
+	if override.Artifacts.MaxDownloadBytes != 0 {
+		base.Artifacts.MaxDownloadBytes = override.Artifacts.MaxDownloadBytes
+	}
 	if override.Artifacts.DownloadDir != "" {
 		base.Artifacts.DownloadDir = override.Artifacts.DownloadDir
 	}
@@ -548,6 +555,13 @@ func applyEnv(cfg *Config, env map[string]string) {
 	}
 	if v := env["JENKINS_MUTATIONS"]; v != "" {
 		cfg.Mutations.Enabled = strings.EqualFold(v, "true") || v == "1"
+	}
+	if v := env["JENKINS_ARTIFACT_MAX_DOWNLOAD_BYTES"]; v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			cfg.Artifacts.MaxDownloadBytes = n
+		} else {
+			cfg.Artifacts.MaxDownloadBytes = -1
+		}
 	}
 	if v := env["JENKINS_ARTIFACT_DIR"]; v != "" {
 		cfg.Artifacts.DownloadDir = v

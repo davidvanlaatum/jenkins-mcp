@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -308,4 +309,58 @@ func TestRequestsUseOperationContextLogger(t *testing.T) {
 		r.NotNil(record)
 		r.Equal("test-request", record["request_id"])
 	}
+}
+
+func TestGetToWriterLimits(t *testing.T) {
+	for _, chunked := range []bool{false, true} {
+		for _, size := range []int{0, 4, 5} {
+			t.Run(fmt.Sprintf("chunked=%t/size=%d", chunked, size), func(t *testing.T) {
+				r := require.New(t)
+				ctx, _, _ := testhandler.SetupTestHandler(t)
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					user, token, ok := req.BasicAuth()
+					if !ok || user != "user" || token != "token" || req.URL.Path != "/jenkins/artifact" {
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					if chunked {
+						w.(http.Flusher).Flush()
+					}
+					_, _ = io.WriteString(w, strings.Repeat("x", size))
+				}))
+				t.Cleanup(server.Close)
+				c, err := New(ctx, config.ControllerConfig{URL: server.URL + "/jenkins", Username: "user", Token: "token"})
+				r.NoError(err)
+				var dst strings.Builder
+				n, err := c.GetToWriter(ctx, "artifact", &dst, 4)
+				if size > 4 {
+					r.ErrorContains(err, "maximum download size")
+				} else {
+					r.NoError(err)
+					r.Equal(int64(size), n)
+					r.Equal(strings.Repeat("x", size), dst.String())
+				}
+				r.LessOrEqual(dst.Len(), 4)
+			})
+		}
+	}
+}
+
+func TestGetToWriterPropagatesFailures(t *testing.T) {
+	r := require.New(t)
+	ctx, _, _ := testhandler.SetupTestHandler(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Length", "4")
+		_, _ = io.WriteString(w, "ab")
+	}))
+	t.Cleanup(server.Close)
+	c, err := New(ctx, config.ControllerConfig{URL: server.URL})
+	r.NoError(err)
+	var dst strings.Builder
+	_, err = c.GetToWriter(ctx, "artifact", &dst, 4)
+	r.ErrorIs(err, io.ErrUnexpectedEOF)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err = c.GetToWriter(canceled, "artifact", &dst, 4)
+	r.ErrorIs(err, context.Canceled)
 }

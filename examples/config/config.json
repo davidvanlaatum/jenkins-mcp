@@ -28,6 +28,7 @@
     "maxConsecutiveFailures": 3
   },
   "artifacts": {
+    "maxDownloadBytes": 268435456,
     "downloadDir": "/tmp/jenkins-mcp-artifacts"
   },
   "audit": {

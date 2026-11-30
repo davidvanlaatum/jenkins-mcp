@@ -454,3 +454,23 @@ func validTestConfig() Config {
 	cfg.Controllers = []ControllerConfig{{ID: "default", URL: "https://jenkins.example.com"}}
 	return cfg
 }
+
+func TestArtifactDownloadLimit(t *testing.T) {
+	r := require.New(t)
+	r.Equal(int64(256*1024*1024), Defaults().Artifacts.MaxDownloadBytes)
+	path := filepath.Join(t.TempDir(), "config.json")
+	r.NoError(os.WriteFile(path, []byte(`{"controllers":[{"id":"default","url":"https://jenkins.example.com"}],"artifacts":{"maxDownloadBytes":1234}}`), 0600))
+	cfg, err := Load([]string{"--config", path}, nil)
+	r.NoError(err)
+	r.Equal(int64(1234), cfg.Artifacts.MaxDownloadBytes)
+	cfg, err = Load([]string{"--config", path}, []string{"JENKINS_ARTIFACT_MAX_DOWNLOAD_BYTES=5678"})
+	r.NoError(err)
+	r.Equal(int64(5678), cfg.Artifacts.MaxDownloadBytes)
+	for _, value := range []string{"0", "-1", "invalid", "9223372036854775808"} {
+		_, err := Load([]string{"--config", path}, []string{"JENKINS_ARTIFACT_MAX_DOWNLOAD_BYTES=" + value})
+		r.ErrorContains(err, "artifacts.maxDownloadBytes must be positive")
+	}
+	r.NoError(os.WriteFile(path, []byte(`{"controllers":[{"id":"default","url":"https://jenkins.example.com"}],"artifacts":{"maxDownloadBytes":-1}}`), 0600))
+	_, err = Load([]string{"--config", path}, nil)
+	r.ErrorContains(err, "artifacts.maxDownloadBytes must be positive")
+}

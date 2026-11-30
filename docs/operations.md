@@ -183,6 +183,7 @@ Useful environment variables:
 - `JENKINS_USER`: Jenkins username.
 - `JENKINS_TOKEN`: Jenkins API token.
 - `JENKINS_MUTATIONS`: set to `true` to enable mutating tools.
+- `JENKINS_ARTIFACT_MAX_DOWNLOAD_BYTES`: maximum bytes per streamed artifact download; defaults to 268435456 (256 MiB). Must be a positive integer.
 - `JENKINS_ARTIFACT_DIR`: server-local artifact download directory.
 - `JENKINS_ARTIFACT_CLIENT_DIR`: optional corresponding artifact directory as seen by the MCP client; adds `download.clientPath` to download responses.
 - `JENKINS_AUDIT_PATH`: JSONL audit path for mutating actions.
@@ -267,6 +268,7 @@ Large responses are bounded to keep MCP payloads useful:
 - `limits.maxResponseBytes`: general response budget.
 - `limits.logChunkBytes`: progressive log chunk budget.
 - `limits.inlineBytes`: inline artifact budget.
+- `artifacts.maxDownloadBytes`: maximum bytes streamed to disk per artifact download, default 268435456 (256 MiB). Downloads use a temporary file and replace the destination only on success; failed or oversized downloads remove the temporary file and preserve any existing destination. This budget is separate from inline and MCP response limits.
 
 Use `jenkins_get_log` and `jenkins_tail_log` with cursors rather than requesting complete logs. Use `jenkins_watch_build` for status-only long-polling on build completion, Pipeline stage-state changes, or pending input-step changes.
 
