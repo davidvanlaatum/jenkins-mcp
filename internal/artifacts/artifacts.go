@@ -2,6 +2,7 @@ package artifacts
 
 import (
 	"context"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 )
 
 type Fetcher interface {
-	DownloadArtifact(ctx context.Context, job string, number int, relativePath string) ([]byte, error)
+	StreamArtifact(ctx context.Context, job string, number int, relativePath string, dst io.Writer, maxBytes int64) (int64, error)
 }
 type DownloadResult struct {
 	Path       string `json:"path" jsonschema:"Server-local filesystem path where the artifact was written"`
@@ -19,12 +20,8 @@ type DownloadResult struct {
 	Bytes      int    `json:"bytes" jsonschema:"Number of artifact bytes written"`
 }
 
-func Download(ctx context.Context, root, clientRoot string, fetcher Fetcher, job string, number int, relativePath string) (DownloadResult, error) {
+func Download(ctx context.Context, root, clientRoot string, fetcher Fetcher, job string, number int, relativePath string, maxBytes int64) (DownloadResult, error) {
 	cleanArtifactPath, err := security.CleanRelativePath(relativePath)
-	if err != nil {
-		return DownloadResult{}, err
-	}
-	data, err := fetcher.DownloadArtifact(ctx, job, number, cleanArtifactPath)
 	if err != nil {
 		return DownloadResult{}, err
 	}
@@ -36,10 +33,23 @@ func Download(ctx context.Context, root, clientRoot string, fetcher Fetcher, job
 	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
 		return DownloadResult{}, err
 	}
-	if err := os.WriteFile(dest, data, 0600); err != nil {
+	// Publish only a complete download; failures preserve an existing destination.
+	file, err := os.CreateTemp(filepath.Dir(dest), ".artifact-*")
+	if err != nil {
 		return DownloadResult{}, err
 	}
-	return DownloadResult{Path: dest, ClientPath: joinClientPath(clientRoot, relativeDest), Bytes: len(data)}, nil
+	defer func() { _ = file.Close(); _ = os.Remove(file.Name()) }()
+	n, err := fetcher.StreamArtifact(ctx, job, number, cleanArtifactPath, file, maxBytes)
+	if err != nil {
+		return DownloadResult{}, err
+	}
+	if err := file.Close(); err != nil {
+		return DownloadResult{}, err
+	}
+	if err := os.Rename(file.Name(), dest); err != nil {
+		return DownloadResult{}, err
+	}
+	return DownloadResult{Path: dest, ClientPath: joinClientPath(clientRoot, relativeDest), Bytes: int(n)}, nil
 }
 
 func joinClientPath(root, relative string) string {

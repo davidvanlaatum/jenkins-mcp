@@ -147,6 +147,59 @@ func (c *Client) DoLimited(ctx context.Context, method, path string, query url.V
 	return res.StatusCode, b, res.Header, truncated, nil
 }
 
+// GetToWriter streams an artifact without retaining its body in memory.
+// The destination receives at most maxBytes; one extra byte detects overflow.
+func (c *Client) GetToWriter(ctx context.Context, path string, dst io.Writer, maxBytes int64) (int64, error) {
+	if maxBytes <= 0 {
+		return 0, apperrors.Wrap(apperrors.CodeInvalidRequest, "artifact download limit must be positive", nil)
+	}
+	u, err := c.endpointURL(path, nil)
+	if err != nil {
+		return 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return 0, err
+	}
+	if c.username != "" || c.token != "" {
+		req.SetBasicAuth(c.username, c.token)
+	}
+	started := time.Now()
+	logging.FromContext(ctx).DebugContext(ctx, "streaming Jenkins artifact", "url", req.URL.Redacted())
+	res, err := c.http.Do(req)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return 0, err
+		}
+		return 0, apperrors.Wrap(apperrors.CodeUnavailable, "Jenkins request failed", err.Error())
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return 0, classify(res.StatusCode)
+	}
+	sizeError := func() error {
+		return apperrors.Wrap(apperrors.CodeJenkins, "artifact exceeded maximum download size", map[string]any{"maxBytes": maxBytes})
+	}
+	if res.ContentLength > maxBytes {
+		return 0, sizeError()
+	}
+	n, err := io.Copy(dst, io.LimitReader(res.Body, maxBytes))
+	if err != nil {
+		return n, err
+	}
+	// Probe separately to avoid maxBytes+1 overflow and writing past the limit.
+	var extra [1]byte
+	extraN, err := io.ReadFull(res.Body, extra[:])
+	if extraN > 0 {
+		return n, sizeError()
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		return n, err
+	}
+	logging.FromContext(ctx).DebugContext(ctx, "completed Jenkins artifact download", "url", req.URL.Redacted(), "bytes", n, "duration_ms", time.Since(started).Milliseconds())
+	return n, nil
+}
+
 func (c *Client) endpointURL(path string, query url.Values) (*url.URL, error) {
 	escapedPath := strings.TrimRight(c.base.EscapedPath(), "/") + "/" + strings.TrimLeft(path, "/")
 	decodedPath, err := url.PathUnescape(escapedPath)

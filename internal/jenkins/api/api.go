@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -1468,6 +1469,15 @@ func (a *API) fetchPipelineNodeLogPage(ctx context.Context, job string, number i
 	active := strings.EqualFold(headers.Get("X-More-Data"), "true")
 	more := active || truncated || totalSize > next
 	return logcache.Page{Text: body, NextStart: next, TotalSize: totalSize, More: more, Truncated: truncated, Complete: !active}, nil
+}
+
+func (a *API) StreamArtifact(ctx context.Context, job string, number int, rel string, dst io.Writer, maxBytes int64) (int64, error) {
+	cleanRel, err := security.CleanRelativePath(rel)
+	if err != nil {
+		return 0, err
+	}
+	path := urlx.JobPath(job) + "/" + strconv.Itoa(number) + "/artifact/" + urlx.RelativePath(cleanRel)
+	return a.client.GetToWriter(ctx, path, dst, maxBytes)
 }
 
 func (a *API) DownloadArtifact(ctx context.Context, job string, number int, rel string) ([]byte, error) {
