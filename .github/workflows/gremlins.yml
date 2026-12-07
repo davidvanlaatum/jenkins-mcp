@@ -17,7 +17,7 @@ jobs:
   gremlins:
     name: Gremlins
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - name: Checkout
