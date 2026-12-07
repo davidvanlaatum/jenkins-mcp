@@ -40,7 +40,7 @@ jobs:
           bash .github/scripts/monitor-runner-resources.sh > >(tee "$RUNNER_TEMP/gremlins-resources.log") 2>&1 &
           monitor_pid=$!
           trap 'kill "$monitor_pid" 2>/dev/null || true; wait "$monitor_pid" 2>/dev/null || true' EXIT
-          gremlins unleash --tags=no_integration --workers=2 --test-cpu=1 --timeout-coefficient=3 --output-statuses=lctv
+          gremlins unleash --tags=no_integration --workers=2 --test-cpu=1 --test-memory-limit=2G --timeout-coefficient=3 --output-statuses=lctve
 
       - name: Collect runner resource diagnostics
         if: always()
