@@ -32,8 +32,7 @@ go test -tags=no_integration ./...
 ## Mutation testing
 
 CI runs Gremlins mutation testing as an informational baseline job. The workflow
-uses `go-gremlins/gremlins-action@v2` to install the latest Gremlins release,
-then runs it alongside resource monitoring that streams into the workflow logs.
+uses `go-gremlins/gremlins-action@v2` to run the latest Gremlins release.
 
 The initial package scope is the whole module from the repository root with
 `-tags=no_integration`. This avoids running Docker-backed integration tests while
@@ -46,9 +45,7 @@ should be reviewed before deciding whether to add a blocking threshold.
 Each mutant's test process group is limited to 2 GiB of resident memory to
 contain mutations that allocate indefinitely. Gremlins terminates runs exceeding
 that limit and reports them as `ERRORED`, which is included in the workflow logs.
-These mutants count toward neither test efficacy nor mutator coverage. Resource
-samples and kernel messages are also uploaded as artifacts when the runner can
-complete the collection steps.
+These mutants count toward neither test efficacy nor mutator coverage.
 
 Run the same scope locally with:
 
