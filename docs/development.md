@@ -32,21 +32,24 @@ go test -tags=no_integration ./...
 ## Mutation testing
 
 CI runs Gremlins mutation testing as an informational baseline job. The workflow
-uses `go-gremlins/gremlins-action@v1` with Gremlins `v0.6.0` so the tool version
-is fixed while still using the official action wrapper.
+uses `go-gremlins/gremlins-action@v2` to run the latest Gremlins release.
 
 The initial package scope is the whole module from the repository root with
 `-tags=no_integration`. This avoids running Docker-backed integration tests while
 still measuring the regular package surface. Packages without tests are included
 in the informational baseline; Gremlins reports their mutants as not covered.
-The GitHub Actions job has a 10 minute timeout, uses two Gremlins workers,
+The GitHub Actions job has a 30 minute timeout, uses two Gremlins workers,
 passes `-tags=no_integration`, and is marked `continue-on-error` while baseline
 results are collected. Surviving mutations are visible in the workflow logs and
 should be reviewed before deciding whether to add a blocking threshold.
+Each mutant's test process group is limited to 2 GiB of resident memory to
+contain mutations that allocate indefinitely. Gremlins terminates runs exceeding
+that limit and reports them as `ERRORED`, which is included in the workflow logs.
+These mutants count toward neither test efficacy nor mutator coverage.
 
 Run the same scope locally with:
 
 ```bash
-go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-gremlins unleash --tags=no_integration --workers=2 --test-cpu=1 --timeout-coefficient=3 --output-statuses=lctv
+go install github.com/go-gremlins/gremlins/cmd/gremlins@latest
+gremlins unleash --tags=no_integration --workers=2 --test-cpu=1 --test-memory-limit=2G --timeout-coefficient=3 --output-statuses=lctve
 ```
