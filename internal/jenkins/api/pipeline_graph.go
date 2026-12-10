@@ -85,13 +85,25 @@ func (a *API) PipelineGraph(ctx context.Context, job string, build, start, limit
 				}
 				return model.PipelineGraphPage{}, err
 			}
-			if timing.ID != node.ID {
-				return model.PipelineGraphPage{}, apperrors.Wrap(apperrors.CodeJenkins, "Jenkins returned missing or mismatched graph node timing", map[string]any{"nodeId": node.ID})
+			if timing.ID != "" && timing.ID != node.ID {
+				return model.PipelineGraphPage{}, apperrors.Wrap(apperrors.CodeJenkins, "Jenkins returned mismatched graph node timing", map[string]any{"nodeId": node.ID})
 			}
-			if timing.Start == nil || *timing.Start <= 0 || timing.Duration == nil || *timing.Duration < 0 {
+			graphNode := model.PipelineGraphNode{ID: node.ID, Name: node.Name, Class: node.Class, ParentNodes: node.Parents}
+			if timing.ID == "" {
+				graphNode.Warnings = []string{fmt.Sprintf("Node %s: wfapi returned no identity; timing and status metadata are unavailable. Native graph identity and parent edges are preserved.", node.ID)}
+			} else {
+				graphNode.Status = timing.Status
+				graphNode.StartTime = timing.Start
+				graphNode.DurationMS = timing.Duration
+				graphNode.PauseMS = timing.Pause
+				if timing.Start == nil || *timing.Start <= 0 || timing.Duration == nil || *timing.Duration < 0 {
+					graphNode.Warnings = []string{fmt.Sprintf("Node %s: wfapi start time or duration is unavailable or invalid; exact timing conclusions require additional evidence.", node.ID)}
+				}
+			}
+			if len(graphNode.Warnings) > 0 {
 				page.TimingComplete = false
 			}
-			page.Nodes = append(page.Nodes, model.PipelineGraphNode{ID: node.ID, Name: node.Name, Class: node.Class, ParentNodes: node.Parents, Status: timing.Status, StartTime: timing.Start, DurationMS: timing.Duration, PauseMS: timing.Pause})
+			page.Nodes = append(page.Nodes, graphNode)
 		}
 		if !page.TimingComplete {
 			page.Warnings = append(page.Warnings, "Some node timestamps or durations are unavailable; do not infer exact branch completion or critical-path timing from missing values.")

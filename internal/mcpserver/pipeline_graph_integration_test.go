@@ -51,6 +51,7 @@ func TestIntegrationPipelineGraph(t *testing.T) {
 	defer cleanup()
 	seen := map[string][]string{}
 	joins, branches := 0, 0
+	missingTimingNodeID := ""
 	start := 0
 	for {
 		page := callIntegrationTool[jenkinstools.PipelineGraphResponse](t, session, "jenkins_get_pipeline_graph", map[string]any{"job": "example-large-graph", "build": build, "start": start, "limit": 100}).Graph
@@ -60,6 +61,15 @@ func TestIntegrationPipelineGraph(t *testing.T) {
 			_, duplicate := seen[node.ID]
 			r.False(duplicate, "duplicate node %s", node.ID)
 			seen[node.ID] = node.ParentNodes
+
+			if node.Name == "workspace setup" {
+				missingTimingNodeID = node.ID
+				r.False(page.TimingComplete)
+				r.NotEmpty(node.Warnings)
+				r.Empty(node.Status)
+				r.Nil(node.StartTime)
+				r.Nil(node.DurationMS)
+			}
 			if len(node.ParentNodes) > 1 {
 				joins++
 			}
@@ -78,6 +88,17 @@ func TestIntegrationPipelineGraph(t *testing.T) {
 		start = *page.NextStart
 	}
 	r.Equal(expected, seen)
+
+	r.NotEmpty(missingTimingNodeID, "labeled shell step should have native identity despite missing wfapi metadata")
+	status, body, _, err := client.GetText(ctx, "/job/example-large-graph/"+strconv.Itoa(build)+"/execution/node/"+missingTimingNodeID+"/wfapi/describe", nil)
+	r.NoError(err)
+	r.Equal(200, status)
+	r.Equal("null", strings.TrimSpace(string(body)), "labeled shell reproduces Jenkins wfapi null metadata")
+	nodeLog := callIntegrationTool[jenkinstools.PipelineNodeLogResponse](t, session, "jenkins_get_pipeline_node_log", map[string]any{"job": "example-large-graph", "build": build, "nodeId": missingTimingNodeID}).Log
+	r.Equal(missingTimingNodeID, nodeLog.NodeID)
+	r.Contains(nodeLog.Text, "graph metadata gap")
+	r.Empty(nodeLog.NodeStatus)
+	r.NotEmpty(nodeLog.Warnings)
 	r.Positive(joins, "parallel join parents must survive pagination")
 	r.GreaterOrEqual(branches, 2, "native inventory must include parallel branch boundaries")
 	run, err := api.PipelineRun(ctx, "example-large-graph", build)
