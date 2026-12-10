@@ -419,7 +419,11 @@ type PipelineStage struct {
 
 type PipelineStageDetail struct {
 	PipelineStage
-	Nodes []PipelineNode `json:"nodes,omitempty" jsonschema:"Pipeline flow nodes within the stage"`
+	Nodes                     []PipelineNode `json:"nodes,omitempty" jsonschema:"Upstream wfapi child nodes; may omit nodes and block boundaries"`
+	Completeness              string         `json:"completeness" jsonschema:"Graph coverage: complete, incomplete, or unknown; wfapi stage coverage is unknown because Jenkins does not export its child cap or omission count"`
+	Source                    string         `json:"source" jsonschema:"Backend supplying stage nodes"`
+	UpstreamDefaultChildLimit int            `json:"upstreamDefaultChildLimit" jsonschema:"Documented Jenkins Stage View default child-node limit; not the discovered controller setting or proof of truncation"`
+	Warnings                  []string       `json:"warnings" jsonschema:"Upstream coverage limitations and actionable retrieval guidance"`
 }
 
 type PipelineNode struct {
@@ -616,4 +620,28 @@ type PipelineInputParameter struct {
 type PipelineInputResult struct {
 	InputID  string `json:"inputId" jsonschema:"Identifier of the input step Jenkins accepted a response for"`
 	Accepted bool   `json:"accepted" jsonschema:"Whether Jenkins accepted the input response; does not imply build completion"`
+}
+
+// PipelineGraphPage is a page of the native build graph, not a slice of wfapi stage children.
+type PipelineGraphPage struct {
+	Nodes          []PipelineGraphNode `json:"nodes" jsonschema:"Native flow graph nodes on this page, including block start and end nodes"`
+	Source         string              `json:"source" jsonschema:"Graph inventory backend; node timing comes from targeted wfapi describe requests"`
+	Completeness   string              `json:"completeness" jsonschema:"Coverage of the entire build graph in this response: complete when all nodes fit, incomplete for a page, unknown when execution metadata is unavailable"`
+	Start          int                 `json:"start" jsonschema:"Zero-based offset in the native graph inventory"`
+	Limit          int                 `json:"limit" jsonschema:"Effective maximum nodes and targeted timing requests for this page"`
+	HasMore        bool                `json:"hasMore" jsonschema:"Whether native graph nodes remain after this page"`
+	NextStart      *int                `json:"nextStart,omitempty" jsonschema:"Offset for the next page; reuse the same controller, job, and completed build"`
+	TimingComplete bool                `json:"timingComplete" jsonschema:"Whether every returned node has start time and duration metadata; does not imply full graph coverage or additive node durations"`
+	Warnings       []string            `json:"warnings,omitempty" jsonschema:"Graph coverage or timing limitations and continuation guidance"`
+}
+
+type PipelineGraphNode struct {
+	ID          string         `json:"id" jsonschema:"Native Pipeline flow node id"`
+	Name        string         `json:"name" jsonschema:"Native node display name including branch and block boundary names"`
+	Class       string         `json:"class" jsonschema:"Jenkins flow node Java class identifying atom, block start, and block end nodes"`
+	ParentNodes []string       `json:"parentNodes" jsonschema:"Exact native graph parent ids; parents may be on another page"`
+	Status      PipelineStatus `json:"status,omitempty" jsonschema:"Node status reported by wfapi when available"`
+	StartTime   *int64         `json:"startTimeMillis,omitempty" jsonschema:"Node start time reported by wfapi in Unix epoch milliseconds; omitted if unavailable"`
+	DurationMS  *int64         `json:"durationMillis,omitempty" jsonschema:"Node duration reported by wfapi; block durations can overlap child durations and must not be summed"`
+	PauseMS     *int64         `json:"pauseMillis,omitempty" jsonschema:"Node paused duration in milliseconds reported by wfapi when available"`
 }
