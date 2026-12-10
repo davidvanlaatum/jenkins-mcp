@@ -289,3 +289,23 @@ stage('reject') {
         }
     }
 }
+
+pipelineJob('example-large-graph') {
+    description('Large parallel stage for native graph pagination and upstream child cap regression tests.')
+    definition {
+        cps {
+            script('''
+node {
+    stage('parallel-workers') {
+        parallel left: {
+            for (int i = 0; i < 120; i++) { echo "left step ${i}" }
+        }, right: {
+            for (int i = 0; i < 120; i++) { echo "right step ${i}" }
+        }
+    }
+}
+'''.stripIndent())
+            sandbox()
+        }
+    }
+}

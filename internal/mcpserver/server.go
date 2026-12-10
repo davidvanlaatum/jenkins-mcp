@@ -307,7 +307,10 @@ func (s *Server) register() {
 	addConfiguredTool(s, readOnlyTool("jenkins_get_pipeline_run", "Get Pipeline Run", "Fetch Pipeline stage evidence and pending input-step actions using the Jenkins Pipeline REST wfapi endpoint when available."), func(ctx context.Context, in jenkinstools.BuildRequest) (jenkinstools.PipelineRunResponse, error) {
 		return jenkinstools.PipelineRun(ctx, s.deps, in)
 	})
-	addConfiguredTool(s, readOnlyTool("jenkins_get_pipeline_stage", "Get Pipeline Stage", "Fetch Pipeline stage details and child flow nodes for a stage id."), func(ctx context.Context, in jenkinstools.PipelineStageRequest) (jenkinstools.PipelineStageResponse, error) {
+	addConfiguredTool(s, readOnlyTool("jenkins_get_pipeline_graph", "Get Pipeline Graph", "Page native Pipeline graph nodes, including parallel branch and block boundaries, with targeted wfapi timings. Requires a completed build. Follow nextStart with the same controller, job, and build until hasMore=false. Node durations can overlap; inspect timingComplete before timing analysis."), func(ctx context.Context, in jenkinstools.PipelineGraphRequest) (jenkinstools.PipelineGraphResponse, error) {
+		return jenkinstools.PipelineGraph(ctx, s.deps, in)
+	})
+	addConfiguredTool(s, readOnlyTool("jenkins_get_pipeline_stage", "Get Pipeline Stage", "Fetch Pipeline stage details and upstream child nodes with unknown graph completeness. For a complete inventory on completed builds, use jenkins_get_pipeline_graph."), func(ctx context.Context, in jenkinstools.PipelineStageRequest) (jenkinstools.PipelineStageResponse, error) {
 		return jenkinstools.PipelineStage(ctx, s.deps, in)
 	})
 	addConfiguredTool(s, readOnlyTool("jenkins_get_pipeline_node_log", "Get Pipeline Node Log", "Fetch bounded log output for a Pipeline flow node id. Prefer this over jenkins_get_log for Pipeline builds to reduce noise and context size."), func(ctx context.Context, in jenkinstools.PipelineNodeLogRequest) (jenkinstools.PipelineNodeLogResponse, error) {

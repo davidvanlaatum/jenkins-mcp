@@ -1713,7 +1713,14 @@ func PipelineStage(ctx context.Context, deps Deps, in PipelineStageRequest) (Pip
 		return PipelineStageResponse{}, err
 	}
 	stage, err := api.PipelineStage(ctx, in.Job, in.Build, in.StageID)
-	return PipelineStageResponse{Stage: stage}, err
+	if err != nil {
+		return PipelineStageResponse{}, err
+	}
+	response := PipelineStageResponse{Stage: stage}
+	if err := checkPipelineResponseSize(deps, response); err != nil {
+		return PipelineStageResponse{}, err
+	}
+	return response, nil
 }
 
 type PipelineNodeLogRequest struct {

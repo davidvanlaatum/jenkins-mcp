@@ -1309,6 +1309,13 @@ func (a *API) PipelineStage(ctx context.Context, job string, number int, stageID
 		return model.PipelineStageDetail{}, err
 	}
 	detail := model.PipelineStageDetail{
+		Completeness:              "unknown",
+		Source:                    "wfapi",
+		UpstreamDefaultChildLimit: 100,
+		Warnings: []string{
+			"Jenkins wfapi stageFlowNodes can omit child nodes and block boundaries. StageNodeExt.maxChildNodes defaults to 100 but the active controller limit and omission count are not exported; node count does not establish completeness.",
+			"Use jenkins_get_pipeline_graph for paged native graph nodes and timing on a completed build. Increasing the MCP response byte limit cannot recover upstream omissions.",
+		},
 		PipelineStage: model.PipelineStage{
 			ID:         raw.ID,
 			Name:       raw.Name,
