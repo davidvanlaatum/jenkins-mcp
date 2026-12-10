@@ -1379,6 +1379,7 @@ func (a *API) PipelineNodeLog(ctx context.Context, job string, number int, nodeI
 	truncated := start > 0
 	return model.PipelineNodeLog{
 		NodeID:     metadata.ID,
+		Warnings:   metadata.Warnings,
 		NodeStatus: metadata.Status,
 		Text:       text.String(),
 		Length:     int64(text.Len()),
@@ -1388,8 +1389,9 @@ func (a *API) PipelineNodeLog(ctx context.Context, job string, number int, nodeI
 }
 
 type pipelineNodeMetadata struct {
-	ID     string               `json:"id"`
-	Status model.PipelineStatus `json:"status"`
+	ID       string               `json:"id"`
+	Status   model.PipelineStatus `json:"status"`
+	Warnings []string             `json:"warnings,omitempty"`
 }
 
 func (a *API) getPipelineNodeMetadata(ctx context.Context, job string, number int, nodeID string) (pipelineNodeMetadata, error) {
@@ -1425,6 +1427,14 @@ func (a *API) fetchPipelineNodeMetadata(ctx context.Context, job string, number 
 	var metadata pipelineNodeMetadata
 	if err := a.client.GetJSON(ctx, path, nil, &metadata); err != nil {
 		return pipelineNodeMetadata{}, err
+	}
+	if metadata.ID != "" && metadata.ID != nodeID {
+		return pipelineNodeMetadata{}, apperrors.Wrap(apperrors.CodeJenkins, "Jenkins returned mismatched Pipeline node metadata", map[string]any{"nodeId": nodeID})
+	}
+	if metadata.ID == "" {
+		metadata.ID = nodeID
+		metadata.Status = ""
+		metadata.Warnings = []string{fmt.Sprintf("Node %s: wfapi returned no identity; nodeStatus is unavailable. Log identity comes from the requested node log endpoint.", nodeID)}
 	}
 	return metadata, nil
 }

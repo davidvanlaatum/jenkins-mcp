@@ -297,6 +297,7 @@ pipelineJob('example-large-graph') {
             script('''
 node {
     stage('parallel-workers') {
+        sh(label: 'workspace setup', script: 'echo graph metadata gap')
         parallel left: {
             for (int i = 0; i < 120; i++) { echo "left step ${i}" }
         }, right: {

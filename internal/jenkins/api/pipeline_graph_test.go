@@ -150,7 +150,6 @@ func TestPipelineGraphDetailErrorsDoNotFallback(t *testing.T) {
 		status     int
 	}{
 		{"mismatched id", `{"id":"other"}`, 200},
-		{"null result", `null`, 200},
 		{"malformed result", `{`, 200},
 		{"permission denied", "", 403},
 		{"absent timing backend", "", 404},
@@ -172,6 +171,55 @@ func TestPipelineGraphDetailErrorsDoNotFallback(t *testing.T) {
 			r.Error(err)
 			r.Empty(got.Nodes)
 			r.Equal(2, calls)
+		})
+	}
+}
+
+func TestPipelineGraphContinuesPastMissingTimingIdentity(t *testing.T) {
+	for _, body := range []string{`null`, `{}`, `{"status":"SUCCESS","startTimeMillis":1234,"durationMillis":8}`} {
+		t.Run(body, func(t *testing.T) {
+			ctx, _, _ := testhandler.SetupTestHandler(t)
+			r := require.New(t)
+			api := newTestAPI(t, func(w http.ResponseWriter, req *http.Request) {
+				if strings.HasSuffix(req.URL.Path, "/api/json") {
+					start, end := 0, 0
+					_, err := fmt.Sscanf(req.URL.Query().Get("tree"), "building,result,actions[_class,nodes[id,displayName,parents]{%d,%d}]", &start, &end)
+					r.NoError(err)
+					nodes := []map[string]any{{"_class": "StepAtomNode", "id": "212", "displayName": "workspace setup", "parents": []string{"210"}}, {"_class": "StepEndNode", "id": "214", "parents": []string{"212", "211"}}}
+					r.NoError(json.NewEncoder(w).Encode(map[string]any{"building": false, "result": "SUCCESS", "actions": []any{map[string]any{"_class": flowGraphActionClass, "nodes": nodes[min(start, 2):min(end, 2)]}}}))
+				} else if strings.Contains(req.URL.Path, "/212/") {
+					_, _ = fmt.Fprint(w, body)
+				} else {
+					_, _ = fmt.Fprint(w, `{"id":"214","status":"SUCCESS","startTimeMillis":2345,"durationMillis":0}`)
+				}
+			})
+			first, err := api.PipelineGraph(ctx, "app", 7, 0, 1)
+			r.NoError(err)
+			r.Len(first.Nodes, 1)
+			r.Equal("212", first.Nodes[0].ID)
+			r.Equal([]string{"210"}, first.Nodes[0].ParentNodes)
+			r.Nil(first.Nodes[0].StartTime)
+			r.Nil(first.Nodes[0].DurationMS)
+			r.Empty(first.Nodes[0].Status)
+			r.False(first.TimingComplete)
+			r.True(first.HasMore)
+			r.Equal(1, *first.NextStart)
+			encoded, err := json.Marshal(first.Nodes[0])
+			r.NoError(err)
+			var node map[string]any
+			r.NoError(json.Unmarshal(encoded, &node))
+			r.NotEmpty(node["warnings"])
+			last, err := api.PipelineGraph(ctx, "app", 7, *first.NextStart, 1)
+			r.NoError(err)
+			r.Len(last.Nodes, 1)
+			r.Equal("214", last.Nodes[0].ID)
+			r.True(last.TimingComplete)
+			r.False(last.HasMore)
+			whole, err := api.PipelineGraph(ctx, "app", 7, 0, 2)
+			r.NoError(err)
+			r.Len(whole.Nodes, 2)
+			r.Equal("complete", whole.Completeness)
+			r.False(whole.TimingComplete)
 		})
 	}
 }

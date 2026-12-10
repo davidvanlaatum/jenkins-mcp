@@ -439,6 +439,7 @@ type PipelineNode struct {
 }
 
 type PipelineNodeLog struct {
+	Warnings   []string       `json:"warnings,omitempty" jsonschema:"Node metadata availability warnings; a missing wfapi identity leaves status unknown while nodeId identifies the requested log endpoint"`
 	NodeID     string         `json:"nodeId" jsonschema:"Pipeline flow node id"`
 	NodeStatus PipelineStatus `json:"nodeStatus,omitempty" jsonschema:"Pipeline flow node status"`
 	Text       string         `json:"text,omitempty" jsonschema:"Pipeline node log text"`
@@ -636,6 +637,7 @@ type PipelineGraphPage struct {
 }
 
 type PipelineGraphNode struct {
+	Warnings    []string       `json:"warnings,omitempty" jsonschema:"Timing or status availability warnings specific to this native node; missing wfapi identity preserves the native node but omits timing and status fields"`
 	ID          string         `json:"id" jsonschema:"Native Pipeline flow node id"`
 	Name        string         `json:"name" jsonschema:"Native node display name including branch and block boundary names"`
 	Class       string         `json:"class" jsonschema:"Jenkins flow node Java class identifying atom, block start, and block end nodes"`
